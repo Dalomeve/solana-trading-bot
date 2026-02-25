@@ -8,7 +8,10 @@
     "start": "node src/index.js",
     "check": "node --check src/index.js",
     "smoke": "node src/smoke.js",
-    "selfcheck": "node src/selfcheck.js"
+    "selfcheck": "node src/selfcheck.js",
+    "secrets:check": "node scripts/check-secrets.mjs",
+    "release:check": "npm run check && npm run secrets:check",
+    "hooks:install": "node scripts/install-hooks.mjs"
   },
   "dependencies": {
     "@solana/spl-token": "^0.4.14",
