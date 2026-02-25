@@ -1,0 +1,61 @@
+{
+  "bot": {
+    "enabled": true,
+    "pollIntervalMs": 15000
+  },
+  "monitoring": {
+    "wallets": [
+      "REPLACE_WITH_SMART_WALLET_1",
+      "REPLACE_WITH_SMART_WALLET_2"
+    ],
+    "walletPollIntervalMs": 10000
+  },
+  "copyStrategy": {
+    "enabled": true,
+    "wallet": "REPLACE_WITH_SMART_WALLET_1",
+    "fixedBuySol": 0.01,
+    "minMarketCapUsd": 15000,
+    "slippageBps": 500,
+    "watchReentryBandPct": 0.2,
+    "forceExitMarketCapUsd": 7000,
+    "takeProfit1Pct": 1000,
+    "takeProfit2Pct": 1500,
+    "trailingDrawdownPct": 30
+  },
+  "priceRules": [
+    {
+      "name": "buy_when_price_drops",
+      "enabled": false,
+      "mint": "REPLACE_TOKEN_MINT",
+      "condition": {
+        "operator": "lte",
+        "priceUsd": 0.05
+      },
+      "action": {
+        "side": "buy",
+        "inputMint": "So11111111111111111111111111111111111111112",
+        "outputMint": "REPLACE_TOKEN_MINT",
+        "amount": 0.01,
+        "amountUnit": "SOL",
+        "slippageBps": 100
+      }
+    }
+  ],
+  "walletRules": [
+    {
+      "name": "mirror_buy_from_specific_wallet",
+      "enabled": false,
+      "wallet": "REPLACE_WITH_SMART_WALLET_1",
+      "mint": "REPLACE_TOKEN_MINT",
+      "trigger": "token_increase",
+      "action": {
+        "side": "buy",
+        "inputMint": "So11111111111111111111111111111111111111112",
+        "outputMint": "REPLACE_TOKEN_MINT",
+        "amount": 0.02,
+        "amountUnit": "SOL",
+        "slippageBps": 150
+      }
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "name": "solana-trading-bot",
+  "version": "1.0.0",
+  "description": "Rule-based Solana trading script with wallet monitoring",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "check": "node --check src/index.js",
+    "smoke": "node src/smoke.js",
+    "selfcheck": "node src/selfcheck.js"
+  },
+  "dependencies": {
+    "@solana/spl-token": "^0.4.14",
+    "@solana/web3.js": "^1.98.0",
+    "axios": "^1.8.1",
+    "bs58": "^6.0.0",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2"
+  }
+}
