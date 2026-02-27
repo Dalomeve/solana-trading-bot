@@ -48,13 +48,14 @@ function getTokenDiffForOwner(tx, owner) {
 }
 
 export class RulesEngine {
-  constructor({ rules, tokenDataService, trader, logger, onEvent, onTrade }) {
+  constructor({ rules, tokenDataService, trader, logger, onEvent, onTrade, agentGate }) {
     this.rules = rules;
     this.tokenDataService = tokenDataService;
     this.trader = trader;
     this.logger = logger;
     this.onEvent = onEvent;
     this.onTrade = onTrade;
+    this.agentGate = agentGate;
     this.lastTriggered = new Map();
     this.cooldownMs = 60_000;
     this.watchlist = new Map();
@@ -81,6 +82,50 @@ export class RulesEngine {
       watchlist: Array.from(this.watchlist.values()).sort((a, b) => b.addedAt - a.addedAt),
       positions: Array.from(this.positions.values())
     };
+  }
+
+  async checkAgentGateForBuy(mint, context = {}) {
+    if (typeof this.agentGate !== "function") {
+      return { allow: true, reason: "agent gate disabled", decision: null };
+    }
+    try {
+      const out = await this.agentGate({ mint, context });
+      const allow = out?.allow !== false;
+      const decision = out?.decision ?? null;
+      const reason = String(out?.reason ?? (allow ? "allowed" : "blocked"));
+      this.onEvent?.({
+        type: "agent_gate_result",
+        mint,
+        allow,
+        reason,
+        side: decision?.side ?? null,
+        confidence: Number(decision?.confidence ?? 0),
+        context,
+        timestamp: Date.now()
+      });
+      if (!allow) {
+        this.onTrade?.({
+          type: "agent_gate_block",
+          mint,
+          reason,
+          side: decision?.side ?? null,
+          confidence: Number(decision?.confidence ?? 0),
+          context,
+          timestamp: Date.now()
+        });
+      }
+      return { allow, reason, decision };
+    } catch (error) {
+      const message = String(error?.message ?? error);
+      this.onTrade?.({
+        type: "agent_gate_error",
+        mint,
+        error: message,
+        context,
+        timestamp: Date.now()
+      });
+      return { allow: false, reason: `agent gate error: ${message}`, decision: null };
+    }
   }
 
   canTrigger(ruleName) {
@@ -154,7 +199,11 @@ export class RulesEngine {
     return pos;
   }
 
-  async buyFixedAmount(mint, solAmount, slippageBps) {
+  async buyFixedAmount(mint, solAmount, slippageBps, context = {}) {
+    const gate = await this.checkAgentGateForBuy(mint, context);
+    if (!gate.allow) {
+      throw new Error(`agent gate blocked buy: ${gate.reason}`);
+    }
     const action = {
       side: "buy",
       inputMint: "So11111111111111111111111111111111111111112",
@@ -410,7 +459,10 @@ export class RulesEngine {
 
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
       try {
-        const result = await this.buyFixedAmount(mint, execCfg.fixedBuySol, execCfg.slippageBps);
+        const result = await this.buyFixedAmount(mint, execCfg.fixedBuySol, execCfg.slippageBps, {
+          source: "copy_wallet",
+          sourceWallet
+        });
         if (attempt > 1) {
           this.onTrade?.({
             type: "copy_buy_retry_success",
@@ -438,6 +490,9 @@ export class RulesEngine {
           error: error.message,
           timestamp: Date.now()
         });
+        if (String(error?.message ?? "").includes("agent gate blocked buy")) {
+          break;
+        }
         if (!canRetry) break;
         await sleep(retryDelayMs);
       }
@@ -485,7 +540,10 @@ export class RulesEngine {
             const buySol = num(w.buySol, cfg.fixedBuySol);
             const slippageBps = num(w.slippageBps, cfg.slippageBps);
             const manageExits = w.manageExits !== false;
-            const result = await this.buyFixedAmount(mint, buySol, slippageBps);
+            const result = await this.buyFixedAmount(mint, buySol, slippageBps, {
+              source: "watchlist_breakout",
+              sourceWallet: w.sourceWallet ?? null
+            });
             this.positions.set(mint, {
               mint,
               entryMarketCapUsd: marketCap,
@@ -540,7 +598,10 @@ export class RulesEngine {
           const buySol = num(w.buySol, cfg.fixedBuySol);
           const slippageBps = num(w.slippageBps, cfg.slippageBps);
           const manageExits = w.manageExits !== false;
-          const result = await this.buyFixedAmount(mint, buySol, slippageBps);
+          const result = await this.buyFixedAmount(mint, buySol, slippageBps, {
+            source: "watchlist_reentry",
+            sourceWallet: w.sourceWallet ?? null
+          });
           this.positions.set(mint, {
             mint,
             entryMarketCapUsd: w.targetMarketCapUsd,
@@ -799,6 +860,18 @@ export class RulesEngine {
         );
         if (!match) continue;
 
+        if (String(rule?.action?.side ?? "").toLowerCase() === "buy") {
+          const inputMint = String(rule.action?.inputMint ?? "");
+          const outputMint = String(rule.action?.outputMint ?? "");
+          const mint = outputMint || inputMint;
+          if (mint) {
+            const gate = await this.checkAgentGateForBuy(mint, {
+              source: "price_rule",
+              ruleName: rule.name
+            });
+            if (!gate.allow) continue;
+          }
+        }
         const result = await this.trader.executeAction(rule.action);
         this.markTrigger(rule.name);
         this.onTrade?.({

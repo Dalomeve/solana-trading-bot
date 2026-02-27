@@ -10,6 +10,7 @@ import { RulesEngine } from "./engine/rulesEngine.js";
 import { startUiServer } from "./ui/server.js";
 import { PpiService } from "./services/ppiService.js";
 import { SelfCheckService } from "./services/selfCheck.js";
+import { AgentGateService, loadAgentGateConfigFromEnv } from "./services/agentGate.js";
 import { SOL_MINT } from "./constants.js";
 
 async function main() {
@@ -81,7 +82,8 @@ async function main() {
       lastSuccessAt: null,
       lastError: null
     },
-    balanceHistory: loadBalanceHistory()
+    balanceHistory: loadBalanceHistory(),
+    agentGate: null
   };
   const tokenDataService = new TokenDataService({
     connection,
@@ -124,19 +126,27 @@ async function main() {
     ppiService,
     logger
   });
+  const agentGate = new AgentGateService({
+    ...loadAgentGateConfigFromEnv(env),
+    logger
+  });
+  state.agentGate = agentGate.getStatus();
   const engine = new RulesEngine({
     rules,
     tokenDataService,
     trader,
     logger,
+    agentGate: ({ mint, context }) => agentGate.evaluateMint(mint, context),
     onEvent: (event) => {
       state.events.push(event);
       if (state.events.length > 300) state.events.shift();
       state.priceFeed = tokenDataService.getHealth();
+      state.agentGate = agentGate.getStatus();
     },
     onTrade: (trade) => {
       state.trades.push(trade);
       if (state.trades.length > 200) state.trades.shift();
+      state.agentGate = agentGate.getStatus();
     }
   });
 
@@ -144,6 +154,13 @@ async function main() {
     wallet: env.wallet.publicKey.toBase58(),
     dryRun: env.dryRun,
     rulesPath: absolutePath
+  });
+  logger.info("agent gate config", {
+    enabled: agentGate.getStatus().enabled,
+    minConfidence: agentGate.getStatus().minConfidence,
+    timeoutMs: agentGate.getStatus().timeoutMs,
+    cacheMs: agentGate.getStatus().cacheMs,
+    failOpen: agentGate.getStatus().failOpen
   });
   let samplingBalance = false;
 
@@ -285,6 +302,7 @@ async function main() {
         });
     }
     state.priceFeed = tokenDataService.getHealth();
+    state.agentGate = agentGate.getStatus();
   }, pollMs);
 
   setInterval(() => {
@@ -326,7 +344,8 @@ async function main() {
       walletMonitor: monitor,
       ppiService,
       selfCheckService,
-      logger
+      logger,
+      agentGateService: agentGate
     });
   }
 }

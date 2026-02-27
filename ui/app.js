@@ -39,8 +39,10 @@ const el = {
   langSelect: document.getElementById("langSelect"),
   tokenMintInput: document.getElementById("tokenMintInput"),
   queryTokenBtn: document.getElementById("queryTokenBtn"),
-  diagnoseTokenBtn: document.getElementById("diagnoseTokenBtn")
-  ,
+  diagnoseTokenBtn: document.getElementById("diagnoseTokenBtn"),
+  agentChatLog: document.getElementById("agentChatLog"),
+  agentChatInput: document.getElementById("agentChatInput"),
+  agentChatSendBtn: document.getElementById("agentChatSendBtn"),
   saveStrategyBtn: document.getElementById("saveStrategyBtn"),
   overrideRows: document.getElementById("overrideRows"),
   cfgFixedBuySol: document.getElementById("cfgFixedBuySol"),
@@ -230,6 +232,7 @@ let balancePanStartX = 0;
 let balancePanStartZoom = [0, 1];
 let balanceHistoryCache = null;
 let balanceBucketMinLoaded = null;
+let chatBusy = false;
 const TOKEN_LINE_COLORS = ["#5a7da8", "#6a9f89", "#7f8b96", "#4f6f8a", "#7a8b64", "#7c7d9c", "#8f938c"];
 
 function t(key) {
@@ -472,6 +475,51 @@ function renderTokenLookup(data) {
     kvItem(t("kv_liquidity_usd"), fmtNum(s.liquidityUsd, 2)),
     kvItem(t("kv_volume24h_usd"), fmtNum(s.volume24h, 2))
   ].join("");
+}
+
+function addChatItem(role, text) {
+  if (!el.agentChatLog) return;
+  const item = document.createElement("div");
+  item.className = `chat-item ${role}`;
+  const safe = String(text ?? "").trim() || "-";
+  item.innerHTML = `<div class="role">${role === "user" ? "You" : "Agent"}</div><div>${safe.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</div>`;
+  el.agentChatLog.appendChild(item);
+  while (el.agentChatLog.children.length > 40) {
+    el.agentChatLog.removeChild(el.agentChatLog.firstChild);
+  }
+  el.agentChatLog.scrollTop = el.agentChatLog.scrollHeight;
+}
+
+async function sendAgentChat() {
+  if (chatBusy) return;
+  const message = String(el.agentChatInput?.value || "").trim();
+  if (!message) return;
+
+  chatBusy = true;
+  addChatItem("user", message);
+  if (el.agentChatInput) el.agentChatInput.value = "";
+  if (el.agentChatSendBtn) {
+    el.agentChatSendBtn.disabled = true;
+    el.agentChatSendBtn.textContent = "Thinking...";
+  }
+
+  try {
+    const mint = String(el.tokenMintInput?.value || "").trim();
+    const out = await fetchJsonWithTimeout("/api/agent/chat", 80_000, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message, mint })
+    });
+    addChatItem("assistant", out.reply || "No reply.");
+  } catch (error) {
+    addChatItem("assistant", `Request failed: ${error.message}`);
+  } finally {
+    chatBusy = false;
+    if (el.agentChatSendBtn) {
+      el.agentChatSendBtn.disabled = false;
+      el.agentChatSendBtn.textContent = "Send";
+    }
+  }
 }
 
 function numInput(node, fallback) {
@@ -1178,6 +1226,21 @@ if (el.balanceDateInput) {
   });
 }
 
+el.agentChatSendBtn?.addEventListener("click", () => {
+  sendAgentChat().catch(console.error);
+});
+
+el.agentChatInput?.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    sendAgentChat().catch(console.error);
+  }
+});
+
 applyI18n();
+addChatItem(
+  "assistant",
+  "Ready. Ask: help / status / analyze <mint>. I can return token snapshot, holdings summary, and current agent decision."
+);
 loadAll().catch(console.error);
 setInterval(() => loadAll().catch(console.error), 10 * 60 * 1000);

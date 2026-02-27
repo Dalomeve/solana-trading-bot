@@ -67,6 +67,17 @@ export function loadEnv() {
     geckoTerminalBase:
       process.env.GECKO_TERMINAL_BASE ?? "https://api.geckoterminal.com/api/v2",
     heliusApiKey,
+    agentGateEnabled: process.env.AGENT_GATE_ENABLED ?? "false",
+    agentMinConfidence: Number(process.env.AGENT_GATE_MIN_CONFIDENCE ?? 0.6),
+    agentTimeoutMs: Number(process.env.AGENT_GATE_TIMEOUT_MS ?? 70_000),
+    agentCacheMs: Number(process.env.AGENT_GATE_CACHE_MS ?? 30_000),
+    agentFailOpen: process.env.AGENT_GATE_FAIL_OPEN ?? "false",
+    agentPythonBin:
+      process.env.AGENT_PYTHON_BIN ??
+      (fs.existsSync(defaultAgentPythonBin) ? defaultAgentPythonBin : "python"),
+    agentProjectDir:
+      process.env.AGENT_PROJECT_DIR ??
+      path.resolve(process.cwd(), ".."),
     uiEnabled: (process.env.UI_ENABLED ?? "true").toLowerCase() === "true",
     uiPort: Number(process.env.UI_PORT ?? 8787)
   };
@@ -90,3 +101,7 @@ export function loadRules(rulesPath) {
     rules: parsed
   };
 }
+  const defaultAgentPythonBin =
+    process.platform === "win32"
+      ? path.resolve(process.cwd(), "..", ".venv311", "Scripts", "python.exe")
+      : "python3.11";

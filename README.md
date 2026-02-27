@@ -1,114 +1,108 @@
-# Solana Trading Bot (Rule-Based + Local UI)
+# Solana Trading Bot (Rule-Based Script + Local UI)
 
-A script-first Solana trading bot with a lightweight local dashboard.
-
-## Important Risk Notice
-- This project can broadcast real on-chain transactions.
-- You are fully responsible for wallet security, RPC trust, slippage, and losses.
-- Start with `DRY_RUN=true` and a low-value wallet.
+This project is a script-first Solana trading bot with a lightweight local UI.
 
 ## Features
-- Rule-based execution (no autonomous AI strategy)
-- Smart wallet monitoring
-- Multi-source token data fallback:
-  - Birdeye
+- Wallet integration with private key (`BOT_WALLET_PRIVATE_KEY_BASE58`)
+- Real-time token data with multi-source fallback:
+  - Birdeye (recommended when API key is available)
   - DexScreener
   - GeckoTerminal
   - Jupiter quote fallback
-  - RPC fallback
-- Trade route fallback:
-  - Jupiter first
-  - PumpPortal fallback for buy path
-- Local UI for status/events/trades/rule editing
+  - RPC fallback (on-chain mint existence/supply/decimals when price APIs fail)
+- Smart wallet monitoring (you provide wallet addresses)
+- Rule-based trading execution (no autonomous strategy)
+- Trade execution fallback: Jupiter first, PumpPortal fallback for buy path
+- `DRY_RUN` switch:
+  - `true`: fetch real-time quote/data, do not broadcast tx
+  - `false`: sign and broadcast real transactions on Solana
+- Local UI for status/events/trades and rule editing
 
-## Project Structure
-- `src/`: bot runtime, services, engine, API server
-- `ui/`: browser UI assets
-- `config/rules.example.json`: example strategy rules
-- `scripts/check-secrets.mjs`: open-source secret leak scan
-
-## Quick Start
-
-### 1) Install
+## 1) Install
 ```bash
 cd D:\desktop-assistant-app\solana-trading-bot
 npm install
 ```
 
-### 2) Configure env
-Copy `.env.example` to `.env` and fill values.
+## 2) Environment
+Copy `.env.example` to `.env` and fill values:
 
-Required:
-- `SOLANA_RPC_URL`
-- `BOT_WALLET_PRIVATE_KEY_BASE58`
-
-Strongly recommended for first run:
-- `DRY_RUN=true`
+- `SOLANA_RPC_URL` (required)
+- `BOT_WALLET_PRIVATE_KEY_BASE58` (required)
+- `DRY_RUN=true` for safe testing first
 
 Optional:
+- `QUOTE_API_BASE`
+- `JUPITER_API_BASES`
 - `JUPITER_API_KEY`
+- `PUMP_PORTAL_BASE`
+- `PUMP_PORTAL_PRIORITY_FEE_SOL`
+- `BIRDEYE_BASE`
 - `BIRDEYE_API_KEY`
-- `OUTBOUND_PROXY_URL`
+- `DEX_SCREENER_BASE`
+- `GECKO_TERMINAL_BASE`
+- `UI_ENABLED`
 - `UI_PORT`
+- `AGENT_GATE_ENABLED` (`true` to enable buy gating by local python agent)
+- `AGENT_GATE_MIN_CONFIDENCE` (default `0.6`)
+- `AGENT_GATE_TIMEOUT_MS` (default `70000`)
+- `AGENT_GATE_CACHE_MS` (default `30000`)
+- `AGENT_GATE_FAIL_OPEN` (`false` recommended for safety)
+- `AGENT_PYTHON_BIN` (recommended `..\\.venv311\\Scripts\\python.exe`)
+- `AGENT_PROJECT_DIR` (default `..`, should contain `agent/`)
 
-### 3) Configure rules
-Copy `config/rules.example.json` to `config/rules.json` and edit:
-- `monitoring.wallets`
-- `copyStrategy`
-- `priceRules`
-- `walletRules`
+## 3) Rules
+Edit `config/rules.json`:
 
-### 4) Smoke test
+- `monitoring.wallets`: smart wallets to monitor
+- `copyStrategy`: fixed-size copy trading + watchlist + TP/trailing
+- `priceRules`: trigger by token price conditions
+- `walletRules`: trigger by wallet token increase/decrease
+
+## 4) Smoke Test (Real-time data + quote path)
 ```bash
 npm run smoke -- <TOKEN_MINT> [SMART_WALLET]
 ```
 
-### 5) Start
+Example:
+```bash
+npm run smoke -- EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v
+```
+
+## 5) Start Bot
 ```bash
 npm start
 ```
 
-Default UI: `http://localhost:8787`
-
-## Go Live Checklist
-1. Keep `DRY_RUN=true` until smoke/self checks pass.
-2. Limit your monitored wallets and enabled rules.
-3. Fund bot wallet with only risk budget.
-4. Set `DRY_RUN=false` only when ready.
-
-## Open-Source Safety Rules
-Sensitive local files are intentionally excluded from git:
-- `.env`
-- `config/rules.json`
-- `logs/`
-
-Use template files instead:
-- `.env.example`
-- `config/rules.example.json`
-
-## Publish Safety (Local + CI)
-
-### Local scan before push
-```bash
-npm run secrets:check
+Default UI:
+```text
+http://localhost:8787
 ```
 
-### Install git pre-push hook (recommended)
-```bash
-npm run hooks:install
-```
-After installation, every `git push` runs `npm run secrets:check`.
+In UI Token Query:
+- `Query`: fast token snapshot (fails fast with clear error)
+- `Diagnose`: per-source diagnostic for Birdeye/DexScreener/GeckoTerminal/Jupiter/RPC
 
-### Combined release check
-```bash
-npm run release:check
-```
+## 6) Agent Gate (How decision affects bot)
+When `AGENT_GATE_ENABLED=true`, every buy path is checked before order execution:
+- copy buy
+- watchlist breakout/reentry buy
+- buy-side price rule action
 
-### GitHub Actions CI
-This repo includes `.github/workflows/secret-check.yml`.
-It runs `node scripts/check-secrets.mjs` on:
-- Pull requests
-- Push to `main`
+Allow rule (current):
+- `side == long` and `confidence >= AGENT_GATE_MIN_CONFIDENCE`
+- Otherwise buy is blocked and logged as `agent_gate_block`
 
-## License
-No license file is included yet. Add one (for example MIT) before broad redistribution.
+## 7) Where to monitor runtime
+- UI: `http://localhost:8787`
+- API status:
+  - `GET /api/status` (includes `agentGate` summary)
+  - `GET /api/agent/status` (detailed agent gate status)
+  - `GET /api/events`
+  - `GET /api/trades`
+
+## Go Live
+When you are ready to trade on-chain:
+1. Set `DRY_RUN=false` in `.env`
+2. Keep `priceRules` / `walletRules` enabled only for intended strategies
+3. Start bot again with `npm start`

@@ -194,6 +194,21 @@
 
       <section class="panel">
         <div class="panel-head">
+          <h2>Agent Chat</h2>
+          <span class="badge">read-only</span>
+        </div>
+        <div id="agentChatLog" class="chat-log"></div>
+        <div class="chat-help">
+          Examples: <code>help</code>, <code>status</code>, <code>analyze So11111111111111111111111111111111111111112</code>
+        </div>
+        <div class="chat-actions">
+          <input id="agentChatInput" placeholder="Ask strategy questions or analyze a mint..." />
+          <button id="agentChatSendBtn">Send</button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
           <h2>Strategy Settings</h2>
           <button id="saveStrategyBtn">Save Strategy</button>
         </div>
